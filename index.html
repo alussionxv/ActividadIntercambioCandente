@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Empyre Singles</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+:root{
+  --bg:#0b0b0b;
+  --card:#141414;
+  --red:#b00020;
+  --border:#300;
+}
+body{
+  margin:0;
+  font-family:-apple-system,BlinkMacSystemFont,sans-serif;
+  background:var(--bg);
+  color:#fff;
+}
+.hidden{display:none}
+.center{
+  min-height:100vh;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+.box{
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:16px;
+  padding:24px;
+  width:90%;
+  max-width:420px;
+  box-shadow:0 0 30px rgba(176,0,32,.25);
+}
+h1{
+  text-align:center;
+  color:var(--red);
+  letter-spacing:3px;
+  margin-bottom:5px;
+}
+h2{
+  text-align:center;
+  font-weight:300;
+  margin-top:0;
+  opacity:.85;
+}
+input,button,select{
+  width:100%;
+  padding:12px;
+  margin-top:10px;
+  border-radius:10px;
+  border:1px solid #400;
+  background:#000;
+  color:#fff;
+  font-size:15px;
+}
+button{
+  background:var(--red);
+  border:none;
+  font-weight:600;
+}
+button.secondary{background:#222}
+header{
+  padding:20px;
+  text-align:center;
+}
+main{
+  max-width:900px;
+  margin:auto;
+  padding:10px;
+}
+.card{
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:16px;
+  padding:16px;
+  margin-bottom:16px;
+}
+.ficha{
+  position:relative;
+  border-bottom:1px solid var(--border);
+  padding:12px 0;
+}
+.ficha:last-child{border-bottom:none}
+.delete{
+  position:absolute;
+  top:0;
+  right:0;
+  background:#400;
+  width:22px;
+  height:22px;
+  border-radius:50%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  cursor:pointer;
+}
+.badge{
+  display:inline-block;
+  margin-top:6px;
+  padding:4px 10px;
+  border-radius:20px;
+  background:#200;
+  font-size:12px;
+}
+canvas{
+  width:100%;
+  height:250px;
+}
+</style>
+</head>
+
+<body>
+
+<!-- ACCESO -->
+<div id="lock" class="center">
+  <div class="box">
+    <h1>EMPYRE SINGLES</h1>
+    <h2>Intercambio candente</h2>
+    <input id="accessInput" placeholder="Clave de acceso">
+    <button onclick="enter()">Entrar</button>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app" class="hidden">
+<header>
+  <h1>EMPYRE SINGLES</h1>
+  <h2>Intercambio candente</h2>
+</header>
+
+<main>
+
+<div class="card">
+  <h3>Crear ficha</h3>
+  <input id="userInput" placeholder="@usuario">
+  <input id="fetishInput" placeholder="Fetiche">
+  <button onclick="saveFicha()">Guardar ficha</button>
+</div>
+
+<div class="card">
+  <h3>Fichas</h3>
+  <div id="fichas"></div>
+</div>
+
+<div class="card">
+  <h3>Progreso</h3>
+  <canvas id="chart"></canvas>
+</div>
+
+<div class="card">
+  <button class="secondary" onclick="requestAdmin()">Administración</button>
+</div>
+
+</main>
+</div>
+
+<!-- ADMIN -->
+<div id="adminPanel" class="center hidden">
+  <div class="box">
+    <h3>Administración</h3>
+    <select id="adminTarget" onchange="clearAdminInputs()"></select>
+    <input id="adminCoins" placeholder="Redpoints">
+    <input id="adminPrice" placeholder="Precio fetiche (2 / 4 / 6)">
+    <button onclick="applyAdmin()">Guardar cambios</button>
+    <button class="secondary" onclick="toggleCoins()">Mostrar / ocultar monedas</button>
+    <button class="secondary" onclick="closeAdmin()">Cerrar</button>
+  </div>
+</div>
+
+<script>
+let ACCESS_KEY = localStorage.getItem("ACCESS_KEY") || "2025";
+const ADMIN_KEY = "0204";
+let showCoins = JSON.parse(localStorage.getItem("SHOW_COINS")) || false;
+let fichas = JSON.parse(localStorage.getItem("FICHAS")) || [];
+
+function enter(){
+  if(accessInput.value === ACCESS_KEY){
+    lock.classList.add("hidden");
+    app.classList.remove("hidden");
+    render();
+  }
+}
+
+function saveFicha(){
+  const u=userInput.value.trim();
+  const f=fetishInput.value.trim();
+  if(!u||!f) return;
+  fichas.push({user:u,fetish:f,coins:10,price:0,history:[10]});
+  userInput.value="";
+  fetishInput.value="";
+  persist();
+}
+
+function deleteFicha(i){
+  if(confirm("¿Eliminar esta ficha?")){
+    fichas.splice(i,1);
+    persist();
+  }
+}
+
+function render(){
+  fichasDiv.innerHTML="";
+  fichas.forEach((x,i)=>{
+    fichasDiv.innerHTML+=`
+      <div class="ficha">
+        <div class="delete" onclick="deleteFicha(${i})">×</div>
+        <strong>${x.user}</strong><br>
+        Fetiche: ${x.fetish}<br>
+        Precio: ${x.price||"—"}<br>
+        <span class="badge">Redpoints: ${showCoins?x.coins:"??"}</span>
+      </div>`;
+  });
+  renderAdminList();
+  drawChart();
+}
+
+function persist(){
+  localStorage.setItem("FICHAS",JSON.stringify(fichas));
+  render();
+}
+
+function requestAdmin(){
+  const k=prompt("Clave administración");
+  if(k===ADMIN_KEY){
+    adminPanel.classList.remove("hidden");
+  }
+}
+
+function closeAdmin(){
+  adminPanel.classList.add("hidden");
+}
+
+function renderAdminList(){
+  adminTarget.innerHTML="";
+  fichas.forEach((f,i)=>{
+    adminTarget.innerHTML+=`<option value="${i}">${f.user}</option>`;
+  });
+}
+
+function clearAdminInputs(){
+  adminCoins.value="";
+  adminPrice.value="";
+}
+
+function applyAdmin(){
+  const i=adminTarget.value;
+  if(adminCoins.value){
+    fichas[i].coins=parseInt(adminCoins.value);
+    fichas[i].history.push(fichas[i].coins);
+  }
+  if(adminPrice.value){
+    fichas[i].price=parseInt(adminPrice.value);
+  }
+  persist();
+}
+
+function toggleCoins(){
+  showCoins=!showCoins;
+  localStorage.setItem("SHOW_COINS",JSON.stringify(showCoins));
+  render();
+}
+
+function drawChart(){
+  const c=document.getElementById("chart");
+  const ctx=c.getContext("2d");
+  ctx.clearRect(0,0,c.width,c.height);
+  let sorted=[...fichas].sort((a,b)=>b.coins-a.coins);
+  sorted.forEach(u=>{
+    ctx.beginPath();
+    u.history.forEach((v,i)=>{
+      ctx.lineTo(i*30,240-v*8);
+    });
+    ctx.strokeStyle="#b00020";
+    ctx.stroke();
+  });
+}
+</script>
+
+</body>
+</html>
